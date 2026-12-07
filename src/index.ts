@@ -4,102 +4,36 @@
  *
  * A Model Context Protocol server for PLANKA kanban boards.
  * Provides tools for managing projects, boards, cards, tasks, labels, and comments.
+ *
+ * Transport is selected with MCP_TRANSPORT: "stdio" (default) or "http".
  */
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
-import { getToolDefinitions, getTool } from "./tools/index.js";
-import { PlankaError, PlankaConfigError } from "./errors.js";
+import { createServer } from "./server.js";
+import { loadHttpConfig, startHttpServer } from "./http.js";
 
 /**
  * Main entry point.
  */
 async function main() {
-  // Create the MCP server
-  const server = new Server(
-    {
-      name: "planka-mcp",
-      version: "1.0.0",
-    },
-    {
-      capabilities: {
-        tools: {},
-      },
-    }
-  );
+  const mode = process.env.MCP_TRANSPORT ?? "stdio";
 
-  // Handler for listing available tools
-  server.setRequestHandler(ListToolsRequestSchema, async () => {
-    return {
-      tools: getToolDefinitions(),
-    };
-  });
+  if (mode === "http") {
+    const config = loadHttpConfig();
+    const httpServer = await startHttpServer(config);
+    console.error(`PLANKA MCP server listening on http://${config.host}:${config.port}/mcp`);
 
-  // Handler for tool calls
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args } = request.params;
+    const shutdown = () => httpServer.close(() => process.exit(0));
+    process.on("SIGTERM", shutdown);
+    process.on("SIGINT", shutdown);
+    return;
+  }
 
-    const tool = getTool(name);
-    if (!tool) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Unknown tool: ${name}`,
-          },
-        ],
-        isError: true,
-      };
-    }
-
-    try {
-      const result = await tool.handler(args || {});
-      return result;
-    } catch (error) {
-      // Handle configuration errors specifically
-      if (error instanceof PlankaConfigError) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Configuration error: ${error.message}\n\nRequired environment variables:\n- PLANKA_BASE_URL\n- PLANKA_AGENT_EMAIL\n- PLANKA_AGENT_PASSWORD`,
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      // Handle other PLANKA errors
-      if (error instanceof PlankaError) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `PLANKA error: ${error.message}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      // Log unexpected errors and return generic message
-      console.error(`Error in tool ${name}:`, error);
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Unexpected error: ${error instanceof Error ? error.message : "Unknown error"}`,
-          },
-        ],
-        isError: true,
-      };
-    }
-  });
+  if (mode !== "stdio") {
+    throw new Error(`Unknown MCP_TRANSPORT: ${mode} (expected "stdio" or "http")`);
+  }
 
   // Connect to stdio transport
+  const server = createServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);
 

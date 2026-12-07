@@ -71,6 +71,29 @@ Add to `~/.claude.json`:
 }
 ```
 
+## Remote Access (Streamable HTTP)
+
+Set `MCP_TRANSPORT=http` to serve MCP over Streamable HTTP at `/mcp` instead of stdio. The server is stateless and every request must carry a bearer token.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MCP_TRANSPORT` | `stdio` | `stdio` or `http` |
+| `MCP_AUTH_TOKEN` | — | **Required** in http mode, 32+ chars (`openssl rand -hex 32`) |
+| `MCP_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated `Host` header allowlist (DNS rebinding protection) |
+| `MCP_HTTP_HOST` | `127.0.0.1` | Bind address |
+| `MCP_HTTP_PORT` | `3000` | Listen port |
+
+`GET /healthz` is unauthenticated for container health checks.
+
+With Docker:
+
+```bash
+cp .env.example .env   # fill in values
+docker compose up -d --build
+```
+
+The compose file publishes on `127.0.0.1:3002` only, so expose it through a reverse tunnel (e.g. Cloudflare Tunnel) rather than the LAN. All callers act as the single PLANKA agent account.
+
 ## Available Tools
 
 ### Navigation
