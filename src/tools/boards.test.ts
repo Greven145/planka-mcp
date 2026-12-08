@@ -84,7 +84,13 @@ describe("planka_manage_boards", () => {
   });
 
   it("create defaults to last board position + 65536", async () => {
-    mocked.get.mockResolvedValue(projectsList([board("b1", "A", 1), board("b2", "B", 131072)]));
+    mocked.get.mockResolvedValue(
+      projectsList([
+        board("b1", "A", 1),
+        board("b2", "B", 131072),
+        board("o1", "Other project board", 999999, "8"),
+      ])
+    );
     mocked.post.mockResolvedValue({ item: board("5", "Backlog", 196608), included: {} });
     await manageBoardsTool.handler({ action: "create", projectId: "7", name: "Backlog" });
     expect(mocked.post).toHaveBeenCalledWith("/api/projects/7/boards", {

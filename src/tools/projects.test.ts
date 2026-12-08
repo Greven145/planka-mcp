@@ -31,9 +31,12 @@ const board = (id: string, name: string, position: number, projectId = "7") => (
   createdAt: NOW,
 });
 
+// Belongs to a different project: must never be listed or deleted for project 7.
+const otherProjectBoard = board("o1", "Other Project Board", 3, "8");
+
 function projectsList(boards: ReturnType<typeof board>[]) {
   return {
-    items: [project("7")],
+    items: [project("7"), project("8", "Other")],
     included: { boards },
   };
 }
@@ -125,7 +128,9 @@ describe("planka_manage_projects", () => {
   });
 
   it("delete of a project with boards and no force names the boards and asks for force", async () => {
-    mocked.get.mockResolvedValue(projectsList([board("b1", "Backlog", 1), board("b2", "Ideas", 2)]));
+    mocked.get.mockResolvedValue(
+      projectsList([board("b1", "Backlog", 1), board("b2", "Ideas", 2), otherProjectBoard])
+    );
     const result = await manageProjectsTool.handler({
       action: "delete",
       projectId: "7",
@@ -134,6 +139,8 @@ describe("planka_manage_projects", () => {
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain("Backlog");
     expect(textOf(result)).toContain("Ideas");
+    expect(textOf(result)).toContain("2 board(s)");
+    expect(textOf(result)).not.toContain("Other Project Board");
     expect(textOf(result)).toContain("force: true");
     expect(mocked.delete).not.toHaveBeenCalled();
   });
@@ -151,7 +158,9 @@ describe("planka_manage_projects", () => {
   });
 
   it("force delete removes boards in position order, then the project", async () => {
-    mocked.get.mockResolvedValue(projectsList([board("b2", "Ideas", 2), board("b1", "Backlog", 1)]));
+    mocked.get.mockResolvedValue(
+      projectsList([board("b2", "Ideas", 2), board("b1", "Backlog", 1), otherProjectBoard])
+    );
     mocked.delete.mockResolvedValue(undefined);
     const result = await manageProjectsTool.handler({
       action: "delete",
@@ -171,6 +180,8 @@ describe("planka_manage_projects", () => {
       { id: "b1", name: "Backlog" },
       { id: "b2", name: "Ideas" },
     ]);
+    expect(mocked.delete).not.toHaveBeenCalledWith("/api/boards/o1");
+    expect(JSON.stringify(body.boardsDeleted)).not.toContain("Other Project Board");
   });
 
   it("force delete stops when a board delete fails and reports partial progress", async () => {
@@ -218,7 +229,7 @@ describe("planka_manage_projects", () => {
   });
 
   it("delete of an empty project only deletes the project", async () => {
-    mocked.get.mockResolvedValue(projectsList([]));
+    mocked.get.mockResolvedValue(projectsList([otherProjectBoard]));
     mocked.delete.mockResolvedValue(undefined);
     const result = await manageProjectsTool.handler({
       action: "delete",
