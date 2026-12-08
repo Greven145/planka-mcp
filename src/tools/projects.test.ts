@@ -194,6 +194,28 @@ describe("planka_manage_projects", () => {
     expect(mocked.delete).not.toHaveBeenCalledWith("/api/projects/7");
   });
 
+  it("force delete names the deleted boards when the final project delete fails", async () => {
+    mocked.get.mockResolvedValue(projectsList([board("b1", "Backlog", 1), board("b2", "Ideas", 2)]));
+    mocked.delete
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new PlankaError("boom", "API_ERROR", 500));
+    const result = await manageProjectsTool.handler({
+      action: "delete",
+      projectId: "7",
+      confirm: true,
+      force: true,
+    });
+    expect(result.isError).toBe(true);
+    const text = textOf(result);
+    expect(text).toContain("Backlog");
+    expect(text).toContain("b1");
+    expect(text).toContain("Ideas");
+    expect(text).toContain("b2");
+    expect(text).toContain("boom");
+    expect(text).toMatch(/project 7 still exists/i);
+  });
+
   it("delete of an empty project only deletes the project", async () => {
     mocked.get.mockResolvedValue(projectsList([]));
     mocked.delete.mockResolvedValue(undefined);

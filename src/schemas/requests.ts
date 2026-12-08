@@ -70,7 +70,7 @@ export type BatchCreateTasksInput = z.input<typeof BatchCreateTasksSchema>;
 // Label requests
 export const CreateLabelSchema = z.object({
   boardId: z.string(),
-  name: z.string().min(1, "Label name required"),
+  name: z.string().min(1, "Label name required").nullable(), // null: unnamed labels (e.g. copied from a template)
   color: LabelColorSchema,
   position: z.number().optional().default(65536),
 });

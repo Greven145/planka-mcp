@@ -3,6 +3,9 @@
  */
 import { plankaClient } from "../client.js";
 import { withContext } from "../errors.js";
+import { getProjectBoards } from "./projects.js";
+import { createList } from "./lists.js";
+import { createLabel } from "./labels.js";
 import {
   Board,
   List,
@@ -135,4 +138,105 @@ export async function getCardsForList(
   return details.cards
     .filter((card) => card.listId === listId)
     .sort((a, b) => a.position - b.position);
+}
+
+/**
+ * Create a board in a project. When position is omitted it goes after the
+ * last existing board (last position + 65536, or 65536 for the first).
+ */
+export async function createBoard(input: {
+  projectId: string;
+  name: string;
+  position?: number;
+}): Promise<{ board: Board; agentIsMember: boolean }> {
+  let position = input.position;
+  if (position === undefined) {
+    const existing = await getProjectBoards(input.projectId);
+    const last = existing[existing.length - 1];
+    position = last ? last.position + 65536 : 65536;
+  }
+
+  const response = await withContext("creating board", "Project", input.projectId, () =>
+    plankaClient.post<unknown>(`/api/projects/${input.projectId}/boards`, {
+      name: input.name,
+      position,
+    })
+  );
+  const parsed = BoardResponse.parse(response);
+  const included = (response as Record<string, unknown>).included as
+    | Record<string, unknown>
+    | undefined;
+  const memberships = included?.boardMemberships;
+  return {
+    board: parsed.item,
+    agentIsMember: Array.isArray(memberships) && memberships.length > 0,
+  };
+}
+
+/**
+ * Rename and/or reposition a board.
+ */
+export async function updateBoard(
+  boardId: string,
+  input: { name?: string; position?: number }
+): Promise<Board> {
+  const action = input.position === undefined ? "renaming board" : "updating board";
+  const response = await withContext(action, "Board", boardId, () =>
+    plankaClient.patch<unknown>(`/api/boards/${boardId}`, input)
+  );
+  return BoardResponse.parse(response).item;
+}
+
+/**
+ * Delete a board.
+ */
+export async function deleteBoard(boardId: string): Promise<void> {
+  await withContext("deleting board", "Board", boardId, () =>
+    plankaClient.delete(`/api/boards/${boardId}`)
+  );
+}
+
+/**
+ * Copy a template board's named lists and all labels onto a target board.
+ * Archive/trash lists (null name) are skipped. Throws a CopyLayoutError
+ * carrying the partial counts if a create fails.
+ */
+export class CopyLayoutError extends Error {
+  constructor(
+    public readonly cause: unknown,
+    public readonly copied: { lists: number; labels: number }
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = "CopyLayoutError";
+  }
+}
+
+export async function copyBoardLayout(
+  template: BoardDetails,
+  targetBoardId: string
+): Promise<{ lists: number; labels: number }> {
+  const copied = { lists: 0, labels: 0 };
+  try {
+    for (const list of template.lists) {
+      if (list.name === null) continue;
+      await createList({
+        boardId: targetBoardId,
+        name: list.name,
+        position: list.position ?? undefined,
+      });
+      copied.lists++;
+    }
+    for (const label of template.labels) {
+      await createLabel({
+        boardId: targetBoardId,
+        name: label.name,
+        color: label.color,
+        position: label.position,
+      });
+      copied.labels++;
+    }
+  } catch (error) {
+    throw new CopyLayoutError(error, { ...copied });
+  }
+  return copied;
 }

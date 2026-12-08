@@ -7,8 +7,8 @@ import {
   deleteProject,
   getProjectBoards,
 } from "../operations/projects.js";
-import { plankaClient } from "../client.js";
-import { PlankaError, withContext } from "../errors.js";
+import { deleteBoard } from "../operations/boards.js";
+import { PlankaError } from "../errors.js";
 import { ProjectNameSchema } from "../schemas/requests.js";
 import { toText, stripNulls } from "../format.js";
 
@@ -131,9 +131,7 @@ export const manageProjectsTool = {
           const boardsDeleted: Array<{ id: string; name: string }> = [];
           for (const board of boards) {
             try {
-              await withContext("deleting board", "Board", board.id, () =>
-                plankaClient.delete(`/api/boards/${board.id}`)
-              );
+              await deleteBoard(board.id);
             } catch (error) {
               if (!(error instanceof PlankaError)) throw error;
               const done = boardsDeleted.length
@@ -147,7 +145,16 @@ export const manageProjectsTool = {
             boardsDeleted.push({ id: board.id, name: board.name });
           }
 
-          await deleteProject(params.projectId);
+          try {
+            await deleteProject(params.projectId);
+          } catch (error) {
+            if (!(error instanceof PlankaError) || boardsDeleted.length === 0) throw error;
+            const done = boardsDeleted.map((b) => `"${b.name}" (${b.id})`).join(", ");
+            return fail(
+              `failed deleting project ${params.projectId}: ${error.message}. ` +
+                `Boards already deleted: ${done}. Project ${params.projectId} still exists.`
+            );
+          }
           return ok({
             success: true,
             message: `Project ${params.projectId} deleted`,
