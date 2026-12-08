@@ -2,8 +2,13 @@
  * Project operations for PLANKA API.
  */
 import { plankaClient } from "../client.js";
+import { withContext, PlankaNotFoundError } from "../errors.js";
 import { Project, Board, List } from "../schemas/entities.js";
-import { ProjectsResponse, ProjectsIncludedSchema } from "../schemas/responses.js";
+import {
+  ProjectsResponse,
+  ProjectResponse,
+  ProjectsIncludedSchema,
+} from "../schemas/responses.js";
 import { z } from "zod";
 
 /**
@@ -24,7 +29,9 @@ export async function getProjects(): Promise<{
   projects: Project[];
   boards: Board[];
 }> {
-  const response = await plankaClient.get<unknown>("/api/projects");
+  const response = await withContext("listing projects", "Projects", "all", () =>
+    plankaClient.get<unknown>("/api/projects")
+  );
   const parsed = ProjectsResponse.parse(response);
   const included = ProjectsIncludedSchema.parse(
     (response as Record<string, unknown>).included || {}
@@ -55,8 +62,11 @@ export async function getStructure(projectId?: string): Promise<ProjectStructure
 
     for (const board of projectBoards) {
       // Get board details to get lists
-      const boardResponse = await plankaClient.get<unknown>(
-        `/api/boards/${board.id}`
+      const boardResponse = await withContext(
+        "reading board",
+        "Board",
+        board.id,
+        () => plankaClient.get<unknown>(`/api/boards/${board.id}`)
       );
       const included = (boardResponse as Record<string, unknown>).included as
         | Record<string, unknown>
@@ -87,4 +97,61 @@ export async function getStructure(projectId?: string): Promise<ProjectStructure
   }
 
   return structures;
+}
+
+/**
+ * Create a shared project. The agent becomes a project manager only if
+ * Planka reports it in the included projectManagers.
+ */
+export async function createProject(input: {
+  name: string;
+}): Promise<{ project: Project; agentIsManager: boolean }> {
+  const response = await withContext("creating project", "Project", input.name, () =>
+    plankaClient.post<unknown>("/api/projects", {
+      type: "shared",
+      name: input.name,
+    })
+  );
+  const parsed = ProjectResponse.parse(response);
+  const managers = parsed.included?.projectManagers;
+  return {
+    project: parsed.item,
+    agentIsManager: Array.isArray(managers) && managers.length > 0,
+  };
+}
+
+/**
+ * Rename a project.
+ */
+export async function updateProject(
+  projectId: string,
+  input: { name: string }
+): Promise<Project> {
+  const response = await withContext("renaming project", "Project", projectId, () =>
+    plankaClient.patch<unknown>(`/api/projects/${projectId}`, input)
+  );
+  return ProjectResponse.parse(response).item;
+}
+
+/**
+ * Delete a project.
+ */
+export async function deleteProject(projectId: string): Promise<void> {
+  await withContext("deleting project", "Project", projectId, () =>
+    plankaClient.delete(`/api/projects/${projectId}`)
+  );
+}
+
+/**
+ * Get a project's boards sorted by position.
+ * Throws PlankaNotFoundError if the project is not in the accessible list.
+ */
+export async function getProjectBoards(projectId: string): Promise<Board[]> {
+  const { projects, boards } = await getProjects();
+  if (!projects.some((p) => p.id === projectId)) {
+    throw new PlankaNotFoundError("Project", projectId, "reading project");
+  }
+  return boards
+    .filter((b) => b.projectId === projectId)
+    .sort((a, b) => a.position - b.position);
 }

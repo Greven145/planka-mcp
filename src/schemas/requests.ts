@@ -4,6 +4,13 @@
 import { z } from "zod";
 import { CardTypeSchema, LabelColorSchema } from "./entities.js";
 
+// Project and board names
+export const ProjectNameSchema = z
+  .string()
+  .trim()
+  .min(1, "name must not be empty")
+  .max(128, "name must be at most 128 characters");
+
 // Card requests
 export const CreateCardSchema = z.object({
   listId: z.string(),
