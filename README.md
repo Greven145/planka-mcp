@@ -92,7 +92,7 @@ cp .env.example .env   # fill in values
 docker compose up -d --build
 ```
 
-The compose file publishes on `127.0.0.1:3002` only, so expose it through a reverse tunnel (e.g. Cloudflare Tunnel) rather than the LAN. All callers act as the single PLANKA agent account.
+The compose file publishes on `127.0.0.1:3002` by default. If your tunnel reaches it through a private CIDR route (e.g. a Cloudflare MCP portal with Gateway routing), set `MCP_BIND_IP` to the host's LAN address and add that address to `MCP_ALLOWED_HOSTS`; the bearer token guards it from other LAN clients. All callers act as the single PLANKA agent account.
 
 ## Available Tools
 
