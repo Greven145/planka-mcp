@@ -2,6 +2,7 @@
  * Board operations for PLANKA API.
  */
 import { plankaClient } from "../client.js";
+import { withContext } from "../errors.js";
 import {
   Board,
   List,
@@ -37,8 +38,13 @@ export interface CardWithTaskCounts extends Card {
 /**
  * Get a board by ID with all included entities.
  */
-export async function getBoard(boardId: string): Promise<BoardDetails> {
-  const response = await plankaClient.get<unknown>(`/api/boards/${boardId}`);
+export async function getBoard(
+  boardId: string,
+  action = "reading board"
+): Promise<BoardDetails> {
+  const response = await withContext(action, "Board", boardId, () =>
+    plankaClient.get<unknown>(`/api/boards/${boardId}`)
+  );
   const parsed = BoardResponse.parse(response);
   const included = BoardIncludedSchema.parse(
     (response as Record<string, unknown>).included || {}

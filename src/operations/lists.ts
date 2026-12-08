@@ -2,6 +2,7 @@
  * List operations for PLANKA API.
  */
 import { plankaClient } from "../client.js";
+import { withContext } from "../errors.js";
 import { List } from "../schemas/entities.js";
 import { ListResponse } from "../schemas/responses.js";
 import {
@@ -17,13 +18,12 @@ import {
 export async function createList(input: CreateListInput): Promise<List> {
   const validated = CreateListSchema.parse(input);
 
-  const response = await plankaClient.post<unknown>(
-    `/api/boards/${validated.boardId}/lists`,
-    {
+  const response = await withContext("creating list", "Board", validated.boardId, () =>
+    plankaClient.post<unknown>(`/api/boards/${validated.boardId}/lists`, {
       name: validated.name,
       position: validated.position,
       type: validated.type,
-    }
+    })
   );
 
   const parsed = ListResponse.parse(response);
@@ -39,9 +39,8 @@ export async function updateList(
 ): Promise<List> {
   const validated = UpdateListSchema.parse(input);
 
-  const response = await plankaClient.patch<unknown>(
-    `/api/lists/${listId}`,
-    validated
+  const response = await withContext("updating list", "List", listId, () =>
+    plankaClient.patch<unknown>(`/api/lists/${listId}`, validated)
   );
 
   const parsed = ListResponse.parse(response);
@@ -52,5 +51,7 @@ export async function updateList(
  * Delete a list.
  */
 export async function deleteList(listId: string): Promise<void> {
-  await plankaClient.delete(`/api/lists/${listId}`);
+  await withContext("deleting list", "List", listId, () =>
+    plankaClient.delete(`/api/lists/${listId}`)
+  );
 }

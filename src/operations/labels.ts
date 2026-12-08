@@ -2,6 +2,7 @@
  * Label operations for PLANKA API.
  */
 import { plankaClient } from "../client.js";
+import { withContext } from "../errors.js";
 import { Label, CardLabel } from "../schemas/entities.js";
 import {
   CreateLabelSchema,
@@ -20,13 +21,12 @@ import { getCard } from "./cards.js";
 export async function createLabel(input: CreateLabelInput): Promise<Label> {
   const validated = CreateLabelSchema.parse(input);
 
-  const response = await plankaClient.post<unknown>(
-    `/api/boards/${validated.boardId}/labels`,
-    {
+  const response = await withContext("creating label", "Board", validated.boardId, () =>
+    plankaClient.post<unknown>(`/api/boards/${validated.boardId}/labels`, {
       name: validated.name,
       color: validated.color,
       position: validated.position,
-    }
+    })
   );
 
   const parsed = LabelResponse.parse(response);
@@ -42,9 +42,8 @@ export async function updateLabel(
 ): Promise<Label> {
   const validated = UpdateLabelSchema.parse(input);
 
-  const response = await plankaClient.patch<unknown>(
-    `/api/labels/${labelId}`,
-    validated
+  const response = await withContext("updating label", "Label", labelId, () =>
+    plankaClient.patch<unknown>(`/api/labels/${labelId}`, validated)
   );
 
   const parsed = LabelResponse.parse(response);
@@ -55,7 +54,9 @@ export async function updateLabel(
  * Delete a label.
  */
 export async function deleteLabel(labelId: string): Promise<void> {
-  await plankaClient.delete(`/api/labels/${labelId}`);
+  await withContext("deleting label", "Label", labelId, () =>
+    plankaClient.delete(`/api/labels/${labelId}`)
+  );
 }
 
 /**
@@ -65,11 +66,10 @@ export async function deleteLabel(labelId: string): Promise<void> {
 export async function addLabelToCard(input: AddLabelToCardInput): Promise<CardLabel> {
   const validated = AddLabelToCardSchema.parse(input);
 
-  const response = await plankaClient.post<unknown>(
-    `/api/cards/${validated.cardId}/card-labels`,
-    {
+  const response = await withContext("adding label to card", "Card", validated.cardId, () =>
+    plankaClient.post<unknown>(`/api/cards/${validated.cardId}/card-labels`, {
       labelId: validated.labelId,
-    }
+    })
   );
 
   const parsed = CardLabelResponse.parse(response);
@@ -98,8 +98,8 @@ export async function removeLabelFromCard(
     return;
   }
 
-  await plankaClient.delete(
-    `/api/cards/${cardId}/card-labels/${cardLabel.id}`
+  await withContext("removing label from card", "Card", cardId, () =>
+    plankaClient.delete(`/api/cards/${cardId}/card-labels/${cardLabel.id}`)
   );
 }
 

@@ -6,6 +6,7 @@
  * task-list when adding tasks to a card that doesn't have one.
  */
 import { plankaClient } from "../client.js";
+import { withContext } from "../errors.js";
 import { Task, TaskList } from "../schemas/entities.js";
 import {
   CreateTaskSchema,
@@ -35,12 +36,11 @@ async function getOrCreateDefaultTaskList(cardId: string): Promise<TaskList> {
   }
 
   // Create a default task-list
-  const response = await plankaClient.post<unknown>(
-    `/api/cards/${cardId}/task-lists`,
-    {
+  const response = await withContext("creating task list", "Card", cardId, () =>
+    plankaClient.post<unknown>(`/api/cards/${cardId}/task-lists`, {
       name: DEFAULT_TASK_LIST_NAME,
       position: 65536,
-    }
+    })
   );
 
   const parsed = TaskListResponse.parse(response);
@@ -55,12 +55,11 @@ export async function createTaskList(
   name: string,
   position?: number
 ): Promise<TaskList> {
-  const response = await plankaClient.post<unknown>(
-    `/api/cards/${cardId}/task-lists`,
-    {
+  const response = await withContext("creating task list", "Card", cardId, () =>
+    plankaClient.post<unknown>(`/api/cards/${cardId}/task-lists`, {
       name,
       position: position ?? 65536,
-    }
+    })
   );
 
   const parsed = TaskListResponse.parse(response);
@@ -77,12 +76,11 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
   // Get or create a task-list for this card
   const taskList = await getOrCreateDefaultTaskList(validated.cardId);
 
-  const response = await plankaClient.post<unknown>(
-    `/api/task-lists/${taskList.id}/tasks`,
-    {
+  const response = await withContext("creating task", "Task list", taskList.id, () =>
+    plankaClient.post<unknown>(`/api/task-lists/${taskList.id}/tasks`, {
       name: validated.name,
       position: validated.position,
-    }
+    })
   );
 
   const parsed = TaskResponse.parse(response);
@@ -104,12 +102,11 @@ export async function createTasks(input: BatchCreateTasksInput): Promise<Task[]>
   let position = 65536;
 
   for (const taskInput of validated.tasks) {
-    const response = await plankaClient.post<unknown>(
-      `/api/task-lists/${taskList.id}/tasks`,
-      {
+    const response = await withContext("creating task", "Task list", taskList.id, () =>
+      plankaClient.post<unknown>(`/api/task-lists/${taskList.id}/tasks`, {
         name: taskInput.name,
         position: taskInput.position ?? position,
-      }
+      })
     );
 
     const parsed = TaskResponse.parse(response);
@@ -129,9 +126,8 @@ export async function updateTask(
 ): Promise<Task> {
   const validated = UpdateTaskSchema.parse(input);
 
-  const response = await plankaClient.patch<unknown>(
-    `/api/tasks/${taskId}`,
-    validated
+  const response = await withContext("updating task", "Task", taskId, () =>
+    plankaClient.patch<unknown>(`/api/tasks/${taskId}`, validated)
   );
 
   const parsed = TaskResponse.parse(response);
@@ -142,12 +138,16 @@ export async function updateTask(
  * Delete a task.
  */
 export async function deleteTask(taskId: string): Promise<void> {
-  await plankaClient.delete(`/api/tasks/${taskId}`);
+  await withContext("deleting task", "Task", taskId, () =>
+    plankaClient.delete(`/api/tasks/${taskId}`)
+  );
 }
 
 /**
  * Delete a task-list and all its tasks.
  */
 export async function deleteTaskList(taskListId: string): Promise<void> {
-  await plankaClient.delete(`/api/task-lists/${taskListId}`);
+  await withContext("deleting task list", "Task list", taskListId, () =>
+    plankaClient.delete(`/api/task-lists/${taskListId}`)
+  );
 }

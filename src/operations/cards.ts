@@ -2,6 +2,7 @@
  * Card operations for PLANKA API.
  */
 import { plankaClient } from "../client.js";
+import { withContext } from "../errors.js";
 import { Card, TaskList, Task, Label, CardLabel, Attachment } from "../schemas/entities.js";
 import {
   CreateCardSchema,
@@ -31,15 +32,14 @@ export interface CardDetails {
 export async function createCard(input: CreateCardInput): Promise<Card> {
   const validated = CreateCardSchema.parse(input);
 
-  const response = await plankaClient.post<unknown>(
-    `/api/lists/${validated.listId}/cards`,
-    {
+  const response = await withContext("creating card", "List", validated.listId, () =>
+    plankaClient.post<unknown>(`/api/lists/${validated.listId}/cards`, {
       name: validated.name,
       description: validated.description,
       position: validated.position,
       type: validated.type, // Required for PLANKA 2.0
       dueDate: validated.dueDate,
-    }
+    })
   );
 
   const parsed = CardResponse.parse(response);
@@ -50,7 +50,9 @@ export async function createCard(input: CreateCardInput): Promise<Card> {
  * Get a card by ID with all related entities.
  */
 export async function getCard(cardId: string): Promise<CardDetails> {
-  const response = await plankaClient.get<unknown>(`/api/cards/${cardId}`);
+  const response = await withContext("reading card", "Card", cardId, () =>
+    plankaClient.get<unknown>(`/api/cards/${cardId}`)
+  );
   const parsed = CardResponse.parse(response);
   const included = CardIncludedSchema.parse(
     (response as Record<string, unknown>).included || {}
@@ -75,9 +77,8 @@ export async function updateCard(
 ): Promise<Card> {
   const validated = UpdateCardSchema.parse(input);
 
-  const response = await plankaClient.patch<unknown>(
-    `/api/cards/${cardId}`,
-    validated
+  const response = await withContext("updating card", "Card", cardId, () =>
+    plankaClient.patch<unknown>(`/api/cards/${cardId}`, validated)
   );
 
   const parsed = CardResponse.parse(response);
@@ -99,9 +100,8 @@ export async function moveCard(input: MoveCardInput): Promise<Card> {
     updatePayload.boardId = validated.boardId;
   }
 
-  const response = await plankaClient.patch<unknown>(
-    `/api/cards/${validated.cardId}`,
-    updatePayload
+  const response = await withContext("moving card", "Card", validated.cardId, () =>
+    plankaClient.patch<unknown>(`/api/cards/${validated.cardId}`, updatePayload)
   );
 
   const parsed = CardResponse.parse(response);
@@ -112,5 +112,7 @@ export async function moveCard(input: MoveCardInput): Promise<Card> {
  * Delete a card.
  */
 export async function deleteCard(cardId: string): Promise<void> {
-  await plankaClient.delete(`/api/cards/${cardId}`);
+  await withContext("deleting card", "Card", cardId, () =>
+    plankaClient.delete(`/api/cards/${cardId}`)
+  );
 }
