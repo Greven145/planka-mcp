@@ -16,7 +16,7 @@ export const CreateCardSchema = z.object({
   listId: z.string(),
   name: z.string().min(1, "Card name required"),
   description: z.string().optional(),
-  position: z.number().optional().default(65536),
+  position: z.number().min(0).optional().default(65536),
   type: CardTypeSchema.optional().default("project"), // Required for PLANKA 2.0
   dueDate: z.string().optional(),
 });

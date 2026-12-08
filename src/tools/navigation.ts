@@ -15,7 +15,7 @@ const CARDS_PER_LIST_CAP = 50;
 export const getStructureTool = {
   name: "planka_get_structure",
   description:
-    "Get the full project/board/list structure. Use this to understand what projects and boards exist before working with cards.",
+    "Get the full project/board/list structure, including board and list positions (pos=, lower = earlier). Use this to understand what projects and boards exist before working with cards.",
   inputSchema: {
     type: "object" as const,
     properties: {
@@ -34,10 +34,13 @@ export const getStructureTool = {
     for (const project of structure) {
       lines.push(`project ${project.project.name} [${project.project.id}]`);
       for (const b of project.boards) {
-        lines.push(`  board ${b.board.name} [${b.board.id}]`);
+        lines.push(`  board ${b.board.name} [${b.board.id}] pos=${b.board.position}`);
         const lists = b.lists
           .filter((l) => l.name !== null) // Filter out archive/trash
-          .map((l) => `${l.name} [${l.id}]`);
+          .map(
+            (l) =>
+              `${l.name} [${l.id}]${l.position !== null ? ` pos=${l.position}` : ""}`
+          );
         if (lists.length > 0) {
           lines.push(`    lists: ${lists.join(", ")}`);
         }
