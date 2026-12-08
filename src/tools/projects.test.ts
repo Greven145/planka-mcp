@@ -11,7 +11,7 @@ vi.mock("../client.js", async (importOriginal) => ({
 }));
 
 import { plankaClient } from "../client.js";
-import { PlankaNotFoundError, PlankaError } from "../errors.js";
+import { PlankaNotFoundError, PlankaPermissionError, PlankaError } from "../errors.js";
 import { manageProjectsTool } from "./projects.js";
 
 const mocked = plankaClient as unknown as {
@@ -65,6 +65,48 @@ describe("planka_manage_projects", () => {
     expect(body.success).toBe(true);
     expect(body.project).toEqual({ id: "7", name: "Home Tech" });
     expect(body.agentIsManager).toBe(true);
+  });
+
+  it("create whose response cannot be parsed says the project WAS created, with its id, and not to retry", async () => {
+    mocked.post.mockResolvedValue({ item: { id: "99" } });
+    const result = await manageProjectsTool.handler({ action: "create", name: "Home Tech" });
+    expect(result.isError).toBe(true);
+    const text = textOf(result);
+    expect(text).toContain("99");
+    expect(text).toContain("created");
+    expect(text).toContain("Do not retry");
+    expect(text).toContain("planka_get_structure");
+    expect(mocked.post).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["not found", new PlankaNotFoundError("Resource", "POST /api/projects")],
+    ["permission denied", new PlankaPermissionError("Forbidden")],
+  ])("create failing with %s hints at the admin or owner requirement", async (_l, error) => {
+    mocked.post.mockRejectedValue(error);
+    const result = await manageProjectsTool.handler({ action: "create", name: "Home Tech" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain(
+      "creating projects requires the agent's Planka account to be an admin or project owner"
+    );
+  });
+
+  it("create failing with another error carries no admin hint", async () => {
+    mocked.post.mockRejectedValue(new PlankaError("boom", "API_ERROR", 500));
+    const result = await manageProjectsTool.handler({ action: "create", name: "Home Tech" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).not.toContain("admin or project owner");
+  });
+
+  it.each([
+    ["create", { action: "create" as const }],
+    ["update", { action: "update" as const, projectId: "7" }],
+  ])("%s with a non-string name says name must be a string", async (_l, extra) => {
+    const result = await manageProjectsTool.handler({ ...extra, name: 123 as never });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Error: name must be a string");
+    expect(mocked.post).not.toHaveBeenCalled();
+    expect(mocked.patch).not.toHaveBeenCalled();
   });
 
   it("create sends the trimmed name", async () => {

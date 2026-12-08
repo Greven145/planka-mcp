@@ -8,9 +8,9 @@ import {
   getProjectBoards,
 } from "../operations/projects.js";
 import { deleteBoard } from "../operations/boards.js";
-import { PlankaError } from "../errors.js";
+import { PlankaError, PlankaNotFoundError, PlankaPermissionError } from "../errors.js";
 import { ProjectNameSchema } from "../schemas/requests.js";
-import { assertSafeId } from "../client.js";
+import { assertSafeId } from "../ids.js";
 import { toText, stripNulls, quoteName } from "../format.js";
 
 function fail(message: string) {
@@ -27,6 +27,9 @@ function ok(payload: unknown) {
 }
 
 function parseName(name: unknown): { name: string } | { error: string } {
+  if (name !== undefined && typeof name !== "string") {
+    return { error: "name must be a string" };
+  }
   const parsed = ProjectNameSchema.safeParse(name);
   if (parsed.success) return { name: parsed.data };
   if (name === undefined) return { error: "name is required" };
@@ -86,7 +89,18 @@ export const manageProjectsTool = {
           const n = parseName(params.name);
           if ("error" in n) return fail(n.error);
 
-          const { project, agentIsManager } = await createProject({ name: n.name });
+          let created: Awaited<ReturnType<typeof createProject>>;
+          try {
+            created = await createProject({ name: n.name });
+          } catch (error) {
+            if (error instanceof PlankaNotFoundError || error instanceof PlankaPermissionError) {
+              return fail(
+                `${error.message} — creating projects requires the agent's Planka account to be an admin or project owner`
+              );
+            }
+            throw error;
+          }
+          const { project, agentIsManager } = created;
           return ok({
             success: true,
             project: { id: project.id, name: project.name },

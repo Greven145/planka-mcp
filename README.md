@@ -7,7 +7,7 @@ A Model Context Protocol (MCP) server for [PLANKA](https://planka.app) kanban bo
 - Full PLANKA 2.0 API support
 - Type-safe with Zod validation
 - Optimized for agent workflows (combined operations, sensible defaults)
-- 15 tools covering projects, boards, cards, tasks, labels, comments, and lists
+- 17 tools covering projects, boards, cards, tasks, labels, comments, and lists
 
 ## Installation
 
@@ -159,7 +159,7 @@ Creating projects requires the agent account to be a PLANKA admin or project own
 
 `planka_manage_boards` create takes an optional `position` (lower = further left); if omitted, the board goes last (last board's position + 65536, or 65536 for the first). With `templateBoardId`, the template's lists and labels (not cards) are copied to the new board. If the copy fails partway, the board is kept and the error reports its ID and what was copied.
 
-IDs passed to any tool are validated before a request is sent: only letters, digits, `_` and `-` are accepted.
+Every caller-supplied ID (in a path or a request body, including label ID arrays and move targets) is validated before any request is sent: only letters, digits, `_` and `-` are accepted. A bad ID returns an error result and never reaches Planka.
 
 ### Delete safety
 

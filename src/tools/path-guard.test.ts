@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { manageProjectsTool } from "./projects.js";
 import { manageBoardsTool } from "./boards.js";
-import { deleteCardTool } from "./cards.js";
+import { deleteCardTool, getCardTool, moveCardTool } from "./cards.js";
+import { setCardLabelsTool } from "./labels.js";
 
 // Deliberately does NOT mock the client: proves unsafe IDs never reach fetch.
 const fetchMock = vi.fn();
@@ -64,6 +65,30 @@ describe("unsafe IDs are refused without any network call", () => {
   it("planka_delete_card with a traversal cardId (client-level guard)", async () => {
     const result = await deleteCardTool.handler({ cardId: "../projects/5" });
     expect(result.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("planka_get_card with a cardId that would add a path segment", async () => {
+    const result = await getCardTool.handler({ cardId: "5/comments" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Invalid cardId: "5/comments"');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("planka_move_card with a valid cardId and a traversal listId in the body", async () => {
+    const result = await moveCardTool.handler({ cardId: "5", listId: "../x" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Invalid listId: "../x"');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("planka_set_card_labels with one bad label ID applies nothing", async () => {
+    const result = await setCardLabelsTool.handler({
+      cardId: "5",
+      addLabelIds: ["ok1", "bad/id"],
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Invalid addLabelIds: "bad/id"');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

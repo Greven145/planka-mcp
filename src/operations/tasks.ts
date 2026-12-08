@@ -6,6 +6,7 @@
  * task-list when adding tasks to a card that doesn't have one.
  */
 import { plankaClient } from "../client.js";
+import { assertSafeId } from "../ids.js";
 import { withContext } from "../errors.js";
 import { Task, TaskList } from "../schemas/entities.js";
 import {
@@ -26,6 +27,7 @@ const DEFAULT_TASK_LIST_NAME = "Tasks";
  * If the card has no task-lists, creates one called "Tasks".
  */
 async function getOrCreateDefaultTaskList(cardId: string): Promise<TaskList> {
+  assertSafeId("cardId", cardId);
   // Fetch card to see existing task-lists
   const cardDetails = await getCard(cardId);
 
@@ -55,6 +57,7 @@ export async function createTaskList(
   name: string,
   position?: number
 ): Promise<TaskList> {
+  assertSafeId("cardId", cardId);
   const response = await withContext("creating task list", "Card", cardId, () =>
     plankaClient.post<unknown>(`/api/cards/${cardId}/task-lists`, {
       name,
@@ -71,6 +74,7 @@ export async function createTaskList(
  * Automatically creates a default task-list if the card doesn't have one.
  */
 export async function createTask(input: CreateTaskInput): Promise<Task> {
+  assertSafeId("cardId", input.cardId);
   const validated = CreateTaskSchema.parse(input);
 
   // Get or create a task-list for this card
@@ -93,6 +97,7 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
  * Automatically creates a default task-list if the card doesn't have one.
  */
 export async function createTasks(input: BatchCreateTasksInput): Promise<Task[]> {
+  assertSafeId("cardId", input.cardId);
   const validated = BatchCreateTasksSchema.parse(input);
 
   // Get or create a task-list for this card
@@ -124,6 +129,7 @@ export async function updateTask(
   taskId: string,
   input: UpdateTaskInput
 ): Promise<Task> {
+  assertSafeId("taskId", taskId);
   const validated = UpdateTaskSchema.parse(input);
 
   const response = await withContext("updating task", "Task", taskId, () =>
@@ -138,6 +144,7 @@ export async function updateTask(
  * Delete a task.
  */
 export async function deleteTask(taskId: string): Promise<void> {
+  assertSafeId("taskId", taskId);
   await withContext("deleting task", "Task", taskId, () =>
     plankaClient.delete(`/api/tasks/${taskId}`)
   );
@@ -147,6 +154,7 @@ export async function deleteTask(taskId: string): Promise<void> {
  * Delete a task-list and all its tasks.
  */
 export async function deleteTaskList(taskListId: string): Promise<void> {
+  assertSafeId("taskListId", taskListId);
   await withContext("deleting task list", "Task list", taskListId, () =>
     plankaClient.delete(`/api/task-lists/${taskListId}`)
   );

@@ -2,6 +2,7 @@
  * List operations for PLANKA API.
  */
 import { plankaClient } from "../client.js";
+import { assertSafeId } from "../ids.js";
 import { withContext } from "../errors.js";
 import { List } from "../schemas/entities.js";
 import { ListResponse } from "../schemas/responses.js";
@@ -16,6 +17,7 @@ import {
  * Create a new list on a board.
  */
 export async function createList(input: CreateListInput): Promise<List> {
+  assertSafeId("boardId", input.boardId);
   const validated = CreateListSchema.parse(input);
 
   const response = await withContext("creating list", "Board", validated.boardId, () =>
@@ -37,6 +39,7 @@ export async function updateList(
   listId: string,
   input: UpdateListInput
 ): Promise<List> {
+  assertSafeId("listId", listId);
   const validated = UpdateListSchema.parse(input);
 
   const response = await withContext("updating list", "List", listId, () =>
@@ -51,6 +54,7 @@ export async function updateList(
  * Delete a list.
  */
 export async function deleteList(listId: string): Promise<void> {
+  assertSafeId("listId", listId);
   await withContext("deleting list", "List", listId, () =>
     plankaClient.delete(`/api/lists/${listId}`)
   );

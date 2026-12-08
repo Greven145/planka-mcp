@@ -11,7 +11,7 @@ import {
 } from "../operations/boards.js";
 import { PlankaError } from "../errors.js";
 import { ProjectNameSchema } from "../schemas/requests.js";
-import { assertSafeId } from "../client.js";
+import { assertSafeId } from "../ids.js";
 import { toText, stripNulls, quoteName } from "../format.js";
 
 function fail(message: string) {
@@ -28,6 +28,9 @@ function ok(payload: unknown) {
 }
 
 function parseName(name: unknown): { name: string } | { error: string } {
+  if (name !== undefined && typeof name !== "string") {
+    return { error: "name must be a string" };
+  }
   const parsed = ProjectNameSchema.safeParse(name);
   if (parsed.success) return { name: parsed.data };
   if (name === undefined) return { error: "name is required" };
@@ -113,11 +116,26 @@ export const manageBoardsTool = {
             ? await getBoard(params.templateBoardId, "reading template board")
             : undefined;
 
-          const { board, agentIsMember } = await createBoard({
-            projectId: params.projectId,
-            name: n.name,
-            position: params.position,
-          });
+          let created: Awaited<ReturnType<typeof createBoard>>;
+          try {
+            created = await createBoard({
+              projectId: params.projectId,
+              name: n.name,
+              position: params.position,
+            });
+          } catch (error) {
+            if (
+              template &&
+              error instanceof PlankaError &&
+              error.code === "RESPONSE_PARSE_ERROR"
+            ) {
+              return fail(
+                `${error.message} The template (${params.templateBoardId}) was not copied.`
+              );
+            }
+            throw error;
+          }
+          const { board, agentIsMember } = created;
 
           let copied: { lists: number; labels: number } | undefined;
           if (template) {

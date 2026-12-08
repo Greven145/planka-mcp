@@ -221,6 +221,84 @@ describe("planka_manage_boards", () => {
     expect(mocked.delete).not.toHaveBeenCalled();
   });
 
+  it("create whose response cannot be parsed says the board WAS created, with its id, and not to retry", async () => {
+    mocked.get.mockResolvedValue(projectsList([]));
+    mocked.post.mockResolvedValue({ item: { id: "99" } });
+    const result = await manageBoardsTool.handler({
+      action: "create",
+      projectId: "7",
+      name: "Backlog",
+    });
+    expect(result.isError).toBe(true);
+    const text = textOf(result);
+    expect(text).toContain("99");
+    expect(text).toContain("created");
+    expect(text).toContain("Do not retry");
+    expect(text).toContain("planka_get_structure");
+    expect(text).not.toContain("template");
+  });
+
+  it("create with a template and an unparseable response also says the template was not copied", async () => {
+    mocked.get.mockImplementation(async (url: string) =>
+      url === "/api/boards/T" ? templateResponse : projectsList([])
+    );
+    mocked.post.mockResolvedValue({ item: { id: "99" } });
+    const result = await manageBoardsTool.handler({
+      action: "create",
+      projectId: "7",
+      name: "Copy",
+      templateBoardId: "T",
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("99");
+    expect(textOf(result)).toContain("template (T) was not copied");
+    expect(mocked.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("create with a closed template list creates it as closed", async () => {
+    const closed = {
+      item: board("T", "Template", 1),
+      included: {
+        lists: [
+          { id: "l1", boardId: "T", name: "Todo", position: 1, type: "active", createdAt: NOW },
+          { id: "l2", boardId: "T", name: "Done", position: 2, type: "closed", createdAt: NOW },
+        ],
+        labels: [],
+      },
+    };
+    mocked.get.mockImplementation(async (url: string) =>
+      url === "/api/boards/T" ? closed : projectsList([])
+    );
+    mocked.post.mockImplementation(async (url: string, body: Record<string, unknown>) => {
+      if (url === "/api/projects/7/boards") return { item: board("N", "Copy", 65536), included: {} };
+      return { item: { id: "x", boardId: "N", name: body.name, position: body.position, createdAt: NOW } };
+    });
+    await manageBoardsTool.handler({
+      action: "create",
+      projectId: "7",
+      name: "Copy",
+      templateBoardId: "T",
+    });
+    const listPosts = mocked.post.mock.calls
+      .filter((c) => c[0] === "/api/boards/N/lists")
+      .map((c) => c[1]);
+    expect(listPosts).toEqual([
+      { name: "Todo", position: 1, type: "active" },
+      { name: "Done", position: 2, type: "closed" },
+    ]);
+  });
+
+  it.each([
+    ["create", { action: "create" as const, projectId: "7" }],
+    ["update", { action: "update" as const, boardId: "5" }],
+  ])("%s with a non-string name says name must be a string", async (_l, extra) => {
+    const result = await manageBoardsTool.handler({ ...extra, name: 123 as never });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Error: name must be a string");
+    expect(mocked.post).not.toHaveBeenCalled();
+    expect(mocked.patch).not.toHaveBeenCalled();
+  });
+
   it("update with only boardId reports nothing to update", async () => {
     const result = await manageBoardsTool.handler({ action: "update", boardId: "5" });
     expect(result.isError).toBe(true);

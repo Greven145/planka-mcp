@@ -8,6 +8,7 @@ import {
   PlankaValidationError,
   createPlankaError,
 } from "./errors.js";
+import { assertSafeId, SAFE_SEGMENT } from "./ids.js";
 import { AuthResponse } from "./schemas/responses.js";
 
 interface ClientConfig {
@@ -16,7 +17,7 @@ interface ClientConfig {
   password: string;
 }
 
-const SAFE_SEGMENT = /^[A-Za-z0-9_-]+$/;
+export { assertSafeId };
 
 /**
  * Rejects request paths whose segments are not plain identifiers, so a
@@ -42,15 +43,6 @@ export function assertSafePath(path: string): void {
         `Invalid ID or path segment: ${JSON.stringify(segment)}`
       );
     }
-  }
-}
-
-/**
- * Validates a caller-supplied ID early, with a message naming the parameter.
- */
-export function assertSafeId(kind: string, id: string): void {
-  if (typeof id !== "string" || !SAFE_SEGMENT.test(id)) {
-    throw new PlankaValidationError(`Invalid ${kind}: ${JSON.stringify(id)}`);
   }
 }
 
