@@ -10,7 +10,8 @@ import {
 import { deleteBoard } from "../operations/boards.js";
 import { PlankaError } from "../errors.js";
 import { ProjectNameSchema } from "../schemas/requests.js";
-import { toText, stripNulls } from "../format.js";
+import { assertSafeId } from "../client.js";
+import { toText, stripNulls, quoteName } from "../format.js";
 
 function fail(message: string) {
   return {
@@ -79,6 +80,7 @@ export const manageProjectsTool = {
     force?: boolean;
   }) => {
     try {
+      if (params.projectId !== undefined) assertSafeId("projectId", params.projectId);
       switch (params.action) {
         case "create": {
           const n = parseName(params.name);
@@ -121,7 +123,7 @@ export const manageProjectsTool = {
 
           const boards = await getProjectBoards(params.projectId);
           if (boards.length > 0 && params.force !== true) {
-            const names = boards.map((b) => `"${b.name}"`).join(", ");
+            const names = boards.map((b) => quoteName(b.name)).join(", ");
             return fail(
               `project ${params.projectId} still has ${boards.length} board(s): ${names}. ` +
                 "Deleting it would delete them and everything in them; pass force: true as well to proceed"
@@ -135,10 +137,10 @@ export const manageProjectsTool = {
             } catch (error) {
               if (!(error instanceof PlankaError)) throw error;
               const done = boardsDeleted.length
-                ? boardsDeleted.map((b) => `"${b.name}" (${b.id})`).join(", ")
+                ? boardsDeleted.map((b) => `${quoteName(b.name)} (${b.id})`).join(", ")
                 : "none";
               return fail(
-                `failed deleting board "${board.name}" (${board.id}): ${error.message}. ` +
+                `failed deleting board ${quoteName(board.name)} (${board.id}): ${error.message}. ` +
                   `Boards already deleted: ${done}. Project ${params.projectId} was not deleted.`
               );
             }
@@ -149,7 +151,7 @@ export const manageProjectsTool = {
             await deleteProject(params.projectId);
           } catch (error) {
             if (!(error instanceof PlankaError) || boardsDeleted.length === 0) throw error;
-            const done = boardsDeleted.map((b) => `"${b.name}" (${b.id})`).join(", ");
+            const done = boardsDeleted.map((b) => `${quoteName(b.name)} (${b.id})`).join(", ");
             return fail(
               `failed deleting project ${params.projectId}: ${error.message}. ` +
                 `Boards already deleted: ${done}. Project ${params.projectId} still exists.`

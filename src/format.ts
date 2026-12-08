@@ -101,3 +101,9 @@ export function capArray<T>(items: T[], n: number): { items: T[]; more: number }
 export function truncate(text: string, n: number): string {
   return text.length > n ? text.slice(0, n) + "…" : text;
 }
+
+/** Render a user-controlled name safely: truncated, JSON-escaped, single line. */
+export function quoteName(name: string): string {
+  const truncated = name.length > 60 ? `${name.slice(0, 60)}…` : name;
+  return JSON.stringify(truncated);
+}

@@ -11,7 +11,8 @@ import {
 } from "../operations/boards.js";
 import { PlankaError } from "../errors.js";
 import { ProjectNameSchema } from "../schemas/requests.js";
-import { toText, stripNulls } from "../format.js";
+import { assertSafeId } from "../client.js";
+import { toText, stripNulls, quoteName } from "../format.js";
 
 function fail(message: string) {
   return {
@@ -92,6 +93,11 @@ export const manageBoardsTool = {
     confirm?: boolean;
   }) => {
     try {
+      if (params.projectId !== undefined) assertSafeId("projectId", params.projectId);
+      if (params.boardId !== undefined) assertSafeId("boardId", params.boardId);
+      if (params.templateBoardId !== undefined) {
+        assertSafeId("templateBoardId", params.templateBoardId);
+      }
       switch (params.action) {
         case "create": {
           if (!params.projectId) return fail("projectId is required for create action");
@@ -120,7 +126,7 @@ export const manageBoardsTool = {
             } catch (error) {
               if (!(error instanceof CopyLayoutError)) throw error;
               return fail(
-                `board "${board.name}" WAS created (id ${board.id}) but copying the template failed: ` +
+                `board ${quoteName(board.name)} WAS created (id ${board.id}) but copying the template failed: ` +
                   `${error.message}. Copied so far: ${error.copied.lists} list(s), ` +
                   `${error.copied.labels} label(s). The board was not deleted.`
               );
