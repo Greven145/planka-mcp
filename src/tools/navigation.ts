@@ -3,7 +3,7 @@
  */
 import { getStructure } from "../operations/projects.js";
 import { getBoardWithTaskCounts } from "../operations/boards.js";
-import { parseDetail, toRows, capArray, truncate } from "../format.js";
+import { parseDetail, toRows, capArray, truncate, quoteName } from "../format.js";
 
 /** Max cards rendered per list before a "… and N more" sentinel. */
 const CARDS_PER_LIST_CAP = 50;
@@ -29,17 +29,18 @@ export const getStructureTool = {
     const structure = await getStructure(params.projectId);
 
     // Compact hierarchical text: "id" tags are kept because callers need them
-    // to act on boards/lists; everything else is already just names.
+    // to act on boards/lists. Names are user-controlled, so each goes through
+    // quoteName: a newline or bracket in a name cannot forge another line.
     const lines: string[] = [];
     for (const project of structure) {
-      lines.push(`project ${project.project.name} [${project.project.id}]`);
+      lines.push(`project ${quoteName(project.project.name)} [${project.project.id}]`);
       for (const b of project.boards) {
-        lines.push(`  board ${b.board.name} [${b.board.id}] pos=${b.board.position}`);
+        lines.push(`  board ${quoteName(b.board.name)} [${b.board.id}] pos=${b.board.position}`);
         const lists = b.lists
-          .filter((l) => l.name !== null) // Filter out archive/trash
+          .flatMap((l) => (l.name === null ? [] : [{ ...l, name: l.name }])) // Drop archive/trash
           .map(
             (l) =>
-              `${l.name} [${l.id}]${l.position !== null ? ` pos=${l.position}` : ""}`
+              `${quoteName(l.name)} [${l.id}]${l.position !== null ? ` pos=${l.position}` : ""}`
           );
         if (lists.length > 0) {
           lines.push(`    lists: ${lists.join(", ")}`);
@@ -121,7 +122,7 @@ export const getBoardTool = {
         : ["id", "name", "labels", "tasks", "due", "done"];
 
     const blocks: string[] = [
-      `board: ${details.board.name} [${details.board.id}]`,
+      `board: ${quoteName(details.board.name)} [${details.board.id}]`,
     ];
 
     const labelRows = toRows(
@@ -138,7 +139,7 @@ export const getBoardTool = {
         (a, b) => a.position - b.position
       );
       const { items, more } = capArray(all, CARDS_PER_LIST_CAP);
-      blocks.push(`list: ${list.name} [${list.id}] (${all.length})`);
+      blocks.push(`list: ${quoteName(list.name)} [${list.id}] (${all.length})`);
 
       const rows = toRows("card", columns, items, (card) => {
         const cells: unknown[] = [
