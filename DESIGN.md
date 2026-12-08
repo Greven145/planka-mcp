@@ -52,6 +52,8 @@ planka-mcp/
 │   └── tools/
 │       ├── index.ts     # Tool registry
 │       ├── navigation.ts    # planka_get_structure, planka_get_board
+│       ├── projects.ts      # planka_manage_projects
+│       ├── boards.ts        # planka_manage_boards
 │       ├── cards.ts         # Card CRUD tools
 │       ├── tasks.ts         # Task tools
 │       ├── labels.ts        # Label tools
@@ -589,6 +591,12 @@ Tools are the agent-facing interface. We optimize for:
 // Navigation Tools
 planka_get_structure      // Get projects, boards, lists hierarchy
 planka_get_board          // Get board with all cards, lists, labels
+
+// Project Tools
+planka_manage_projects    // Create/update/delete projects (delete needs confirm, force if boards)
+
+// Board Tools
+planka_manage_boards      // Create/update/delete boards (optional template copy)
 
 // Card Tools
 planka_create_card        // Create a card (with optional tasks)

@@ -7,7 +7,7 @@ A Model Context Protocol (MCP) server for [PLANKA](https://planka.app) kanban bo
 - Full PLANKA 2.0 API support
 - Type-safe with Zod validation
 - Optimized for agent workflows (combined operations, sensible defaults)
-- 13 tools covering cards, tasks, labels, comments, and lists
+- 15 tools covering projects, boards, cards, tasks, labels, comments, and lists
 
 ## Installation
 
@@ -100,14 +100,26 @@ The compose file publishes on `127.0.0.1:3002` by default. If your tunnel reache
 
 | Tool | Description |
 |------|-------------|
-| `planka_get_structure` | Get projects, boards, and lists hierarchy |
+| `planka_get_structure` | Get projects, boards, and lists hierarchy, with board and list positions |
 | `planka_get_board` | Get a board with all cards, lists, and labels |
+
+### Projects
+
+| Tool | Description |
+|------|-------------|
+| `planka_manage_projects` | Create/rename/delete projects |
+
+### Boards
+
+| Tool | Description |
+|------|-------------|
+| `planka_manage_boards` | Create/update/delete boards |
 
 ### Cards
 
 | Tool | Description |
 |------|-------------|
-| `planka_create_card` | Create a card (optionally with tasks) |
+| `planka_create_card` | Create a card (optionally with tasks and a position) |
 | `planka_update_card` | Update card properties |
 | `planka_move_card` | Move card to different list/position |
 | `planka_get_card` | Get card details with tasks/comments |
@@ -140,6 +152,20 @@ The compose file publishes on `127.0.0.1:3002` by default. If your tunnel reache
 | Tool | Description |
 |------|-------------|
 | `planka_manage_lists` | Create/update/delete lists |
+
+### Project and board management
+
+Creating projects requires the agent account to be a PLANKA admin or project owner. New projects are always created as shared.
+
+`planka_manage_boards` create takes an optional `position` (lower = further left); if omitted, the board goes last (last board's position + 65536, or 65536 for the first). With `templateBoardId`, the template's lists and labels (not cards) are copied to the new board. If the copy fails partway, the board is kept and the error reports its ID and what was copied.
+
+IDs passed to any tool are validated before a request is sent: only letters, digits, `_` and `-` are accepted.
+
+### Delete safety
+
+- Deleting a project or board requires `confirm: true` (a boolean). Without it the call is refused and nothing is deleted.
+- Deleting a project that still has boards also requires `force: true`. The refusal lists the boards by name and tells the caller to pass `force: true` as well.
+- With `force`, each board is deleted in turn, then the project. If a delete fails partway, the error names the failing step, lists the boards already deleted (name and ID), and states that the project was not deleted or still exists.
 
 ## Usage Examples
 
