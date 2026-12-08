@@ -2,6 +2,8 @@
  * Label operations for PLANKA API.
  */
 import { plankaClient } from "../client.js";
+import { assertSafeId } from "../ids.js";
+import { withContext } from "../errors.js";
 import { Label, CardLabel } from "../schemas/entities.js";
 import {
   CreateLabelSchema,
@@ -18,15 +20,15 @@ import { getCard } from "./cards.js";
  * Create a new label on a board.
  */
 export async function createLabel(input: CreateLabelInput): Promise<Label> {
+  assertSafeId("boardId", input.boardId);
   const validated = CreateLabelSchema.parse(input);
 
-  const response = await plankaClient.post<unknown>(
-    `/api/boards/${validated.boardId}/labels`,
-    {
+  const response = await withContext("creating label", "Board", validated.boardId, () =>
+    plankaClient.post<unknown>(`/api/boards/${validated.boardId}/labels`, {
       name: validated.name,
       color: validated.color,
       position: validated.position,
-    }
+    })
   );
 
   const parsed = LabelResponse.parse(response);
@@ -40,11 +42,11 @@ export async function updateLabel(
   labelId: string,
   input: UpdateLabelInput
 ): Promise<Label> {
+  assertSafeId("labelId", labelId);
   const validated = UpdateLabelSchema.parse(input);
 
-  const response = await plankaClient.patch<unknown>(
-    `/api/labels/${labelId}`,
-    validated
+  const response = await withContext("updating label", "Label", labelId, () =>
+    plankaClient.patch<unknown>(`/api/labels/${labelId}`, validated)
   );
 
   const parsed = LabelResponse.parse(response);
@@ -55,7 +57,10 @@ export async function updateLabel(
  * Delete a label.
  */
 export async function deleteLabel(labelId: string): Promise<void> {
-  await plankaClient.delete(`/api/labels/${labelId}`);
+  assertSafeId("labelId", labelId);
+  await withContext("deleting label", "Label", labelId, () =>
+    plankaClient.delete(`/api/labels/${labelId}`)
+  );
 }
 
 /**
@@ -63,13 +68,14 @@ export async function deleteLabel(labelId: string): Promise<void> {
  * Uses PLANKA 2.0 /card-labels endpoint.
  */
 export async function addLabelToCard(input: AddLabelToCardInput): Promise<CardLabel> {
+  assertSafeId("cardId", input.cardId);
+  assertSafeId("labelId", input.labelId);
   const validated = AddLabelToCardSchema.parse(input);
 
-  const response = await plankaClient.post<unknown>(
-    `/api/cards/${validated.cardId}/card-labels`,
-    {
+  const response = await withContext("adding label to card", "Card", validated.cardId, () =>
+    plankaClient.post<unknown>(`/api/cards/${validated.cardId}/card-labels`, {
       labelId: validated.labelId,
-    }
+    })
   );
 
   const parsed = CardLabelResponse.parse(response);
@@ -87,6 +93,8 @@ export async function removeLabelFromCard(
   cardId: string,
   labelId: string
 ): Promise<void> {
+  assertSafeId("cardId", cardId);
+  assertSafeId("labelId", labelId);
   // Get the card to find the cardLabel record
   const cardDetails = await getCard(cardId);
   const cardLabel = cardDetails.cardLabels.find(
@@ -98,8 +106,8 @@ export async function removeLabelFromCard(
     return;
   }
 
-  await plankaClient.delete(
-    `/api/cards/${cardId}/card-labels/${cardLabel.id}`
+  await withContext("removing label from card", "Card", cardId, () =>
+    plankaClient.delete(`/api/cards/${cardId}/card-labels/${cardLabel.id}`)
   );
 }
 
@@ -111,6 +119,11 @@ export async function setCardLabels(
   addLabelIds?: string[],
   removeLabelIds?: string[]
 ): Promise<void> {
+  // Validate everything up front so a bad ID cannot leave a half-applied change.
+  assertSafeId("cardId", cardId);
+  for (const labelId of addLabelIds ?? []) assertSafeId("addLabelIds", labelId);
+  for (const labelId of removeLabelIds ?? []) assertSafeId("removeLabelIds", labelId);
+
   // Remove labels first
   if (removeLabelIds && removeLabelIds.length > 0) {
     for (const labelId of removeLabelIds) {

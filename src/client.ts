@@ -5,14 +5,45 @@ import {
   PlankaAuthError,
   PlankaConfigError,
   PlankaNetworkError,
+  PlankaValidationError,
   createPlankaError,
 } from "./errors.js";
+import { assertSafeId, SAFE_SEGMENT } from "./ids.js";
 import { AuthResponse } from "./schemas/responses.js";
 
 interface ClientConfig {
   baseUrl: string;
   email: string;
   password: string;
+}
+
+export { assertSafeId };
+
+/**
+ * Rejects request paths whose segments are not plain identifiers, so a
+ * caller-supplied ID such as "../projects/5" cannot redirect a request.
+ * Every segment after the leading "/" must match [A-Za-z0-9_-]+.
+ */
+export function assertSafePath(path: string): void {
+  const segments = path.split("/");
+  // A valid path starts with "/", so the first split element must be empty.
+  if (segments[0] !== "") {
+    throw new PlankaValidationError(
+      `Invalid ID or path segment: ${JSON.stringify(segments[0])}`
+    );
+  }
+  if (segments.length < 2) {
+    throw new PlankaValidationError(
+      `Invalid ID or path segment: ${JSON.stringify(path)}`
+    );
+  }
+  for (const segment of segments.slice(1)) {
+    if (!SAFE_SEGMENT.test(segment)) {
+      throw new PlankaValidationError(
+        `Invalid ID or path segment: ${JSON.stringify(segment)}`
+      );
+    }
+  }
 }
 
 /**
@@ -161,6 +192,7 @@ class PlankaClient {
     body?: unknown,
     isRetry = false
   ): Promise<T> {
+    assertSafePath(path);
     const config = this.getConfig();
     const token = await this.getToken();
     const url = `${config.baseUrl}${path}`;

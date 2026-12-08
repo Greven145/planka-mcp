@@ -54,6 +54,12 @@ export const createCardTool = {
         items: { type: "string" },
         description: "Optional: Label IDs to attach",
       },
+      position: {
+        type: "number",
+        minimum: 0,
+        description:
+          "Position within the list; lower = higher. Same scale as planka_move_card. Default: 65536",
+      },
     },
     required: ["listId", "name"],
   },
@@ -64,13 +70,29 @@ export const createCardTool = {
     tasks?: string[];
     dueDate?: string;
     labelIds?: string[];
+    position?: number;
   }) => {
     try {
+      if (
+        params.position !== undefined &&
+        (typeof params.position !== "number" ||
+          !Number.isFinite(params.position) ||
+          params.position < 0)
+      ) {
+        return {
+          content: [
+            { type: "text" as const, text: "Error: position must be a finite number >= 0" },
+          ],
+          isError: true,
+        };
+      }
+
       // Create the card
       const card = await createCard({
         listId: params.listId,
         name: params.name,
         description: params.description,
+        position: params.position,
         dueDate: params.dueDate,
       });
 
@@ -108,6 +130,7 @@ export const createCardTool = {
                   id: card.id,
                   name: card.name,
                   listId: card.listId,
+                  position: card.position,
                 },
                 tasksCreated: params.tasks?.length || 0,
                 labelsAttached,

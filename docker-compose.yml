@@ -1,0 +1,31 @@
+# PLANKA MCP — Streamable HTTP transport for remote access via Cloudflare tunnel.
+#
+# Usage:
+#   cp .env.example .env   # fill in values
+#   docker compose up -d --build
+#
+# Published on 127.0.0.1 by default. Set MCP_BIND_IP to a LAN address when the
+# tunnel reaches it via a private CIDR route (e.g. Cloudflare MCP portal with
+# Gateway routing); the bearer token then guards it from other LAN clients.
+
+services:
+  planka-mcp:
+    build: .
+    image: planka-mcp:local
+    container_name: planka-mcp
+    restart: unless-stopped
+    ports:
+      - "${MCP_BIND_IP:-127.0.0.1}:3002:3000"
+    environment:
+      PLANKA_BASE_URL: ${PLANKA_BASE_URL:?set in .env}
+      PLANKA_AGENT_EMAIL: ${PLANKA_AGENT_EMAIL:?set in .env}
+      PLANKA_AGENT_PASSWORD: ${PLANKA_AGENT_PASSWORD:?set in .env}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?set in .env}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:?set in .env}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 100

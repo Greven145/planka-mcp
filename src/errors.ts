@@ -22,9 +22,20 @@ export class PlankaAuthError extends PlankaError {
 }
 
 export class PlankaNotFoundError extends PlankaError {
-  constructor(resource: string, id: string) {
-    super(`${resource} not found: ${id}`, "NOT_FOUND", 404);
+  /** Planka's own message from the response body, when it gave a useful one. */
+  public readonly serverMessage?: string;
+
+  constructor(resource: string, id: string, action?: string, serverMessage?: string) {
+    const base = action
+      ? `${resource} not found or not accessible: ${id} (${action})`
+      : `${resource} not found: ${id}`;
+    super(
+      action && serverMessage ? `${base} — Planka said: "${serverMessage}"` : base,
+      "NOT_FOUND",
+      404
+    );
     this.name = "PlankaNotFoundError";
+    this.serverMessage = serverMessage;
   }
 }
 
@@ -72,6 +83,12 @@ export function createPlankaError(
       ? String((body as Record<string, unknown>).message)
       : "Unknown error";
 
+  const hasServerMessage =
+    typeof body === "object" &&
+    body !== null &&
+    "message" in body &&
+    message !== "Unknown error";
+
   const contextSuffix = context ? ` (${context})` : "";
 
   switch (status) {
@@ -80,7 +97,12 @@ export function createPlankaError(
     case 403:
       return new PlankaPermissionError(message + contextSuffix);
     case 404:
-      return new PlankaNotFoundError("Resource", context || "unknown");
+      return new PlankaNotFoundError(
+        "Resource",
+        context || "unknown",
+        undefined,
+        hasServerMessage ? message : undefined
+      );
     case 422:
       return new PlankaValidationError(message + contextSuffix, body);
     default:
@@ -93,4 +115,47 @@ export function createPlankaError(
  */
 export function isPlankaError(error: unknown): error is PlankaError {
   return error instanceof PlankaError;
+}
+
+const REQUEST_SUFFIX = / \((?:GET|POST|PATCH|PUT|DELETE) [^)]*\)$/;
+
+/**
+ * Run an API call and, on a PlankaError, add what was being attempted.
+ * 404 and 403 name the resource, id and action; other PlankaErrors keep
+ * their class, code, status and details with the action appended.
+ * Non-Planka errors pass through untouched.
+ */
+export async function withContext<T>(
+  action: string,
+  resource: string,
+  id: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (!isPlankaError(error)) throw error;
+
+    if (error instanceof PlankaNotFoundError) {
+      throw new PlankaNotFoundError(resource, id, action, error.serverMessage);
+    }
+    if (error instanceof PlankaPermissionError) {
+      throw new PlankaPermissionError(
+        `Permission denied for ${resource} ${id} (${action})`
+      );
+    }
+
+    const base = error.message.replace(REQUEST_SUFFIX, "");
+    const rewritten = Object.assign(
+      Object.create(Object.getPrototypeOf(error)) as PlankaError,
+      error
+    );
+    Object.defineProperty(rewritten, "message", {
+      value: `${base} (${action} ${id})`,
+      writable: true,
+      configurable: true,
+    });
+    rewritten.stack = error.stack;
+    throw rewritten;
+  }
 }

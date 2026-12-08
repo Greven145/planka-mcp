@@ -4,12 +4,19 @@
 import { z } from "zod";
 import { CardTypeSchema, LabelColorSchema } from "./entities.js";
 
+// Project and board names
+export const ProjectNameSchema = z
+  .string()
+  .trim()
+  .min(1, "name must not be empty")
+  .max(128, "name must be at most 128 characters");
+
 // Card requests
 export const CreateCardSchema = z.object({
   listId: z.string(),
   name: z.string().min(1, "Card name required"),
   description: z.string().optional(),
-  position: z.number().optional().default(65536),
+  position: z.number().min(0).optional().default(65536),
   type: CardTypeSchema.optional().default("project"), // Required for PLANKA 2.0
   dueDate: z.string().optional(),
 });
@@ -63,7 +70,7 @@ export type BatchCreateTasksInput = z.input<typeof BatchCreateTasksSchema>;
 // Label requests
 export const CreateLabelSchema = z.object({
   boardId: z.string(),
-  name: z.string().min(1, "Label name required"),
+  name: z.string().min(1, "Label name required").nullable(), // null: unnamed labels (e.g. copied from a template)
   color: LabelColorSchema,
   position: z.number().optional().default(65536),
 });

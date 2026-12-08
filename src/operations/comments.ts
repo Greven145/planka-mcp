@@ -2,6 +2,8 @@
  * Comment operations for PLANKA API.
  */
 import { plankaClient } from "../client.js";
+import { assertSafeId } from "../ids.js";
+import { withContext } from "../errors.js";
 import { Comment } from "../schemas/entities.js";
 import {
   CreateCommentSchema,
@@ -15,13 +17,13 @@ import { CommentResponse, CommentsResponse } from "../schemas/responses.js";
  * Add a comment to a card.
  */
 export async function createComment(input: CreateCommentInput): Promise<Comment> {
+  assertSafeId("cardId", input.cardId);
   const validated = CreateCommentSchema.parse(input);
 
-  const response = await plankaClient.post<unknown>(
-    `/api/cards/${validated.cardId}/comments`,
-    {
+  const response = await withContext("adding comment", "Card", validated.cardId, () =>
+    plankaClient.post<unknown>(`/api/cards/${validated.cardId}/comments`, {
       text: validated.text,
-    }
+    })
   );
 
   const parsed = CommentResponse.parse(response);
@@ -35,11 +37,11 @@ export async function updateComment(
   commentId: string,
   input: UpdateCommentInput
 ): Promise<Comment> {
+  assertSafeId("commentId", commentId);
   const validated = UpdateCommentSchema.parse(input);
 
-  const response = await plankaClient.patch<unknown>(
-    `/api/comments/${commentId}`,
-    validated
+  const response = await withContext("updating comment", "Comment", commentId, () =>
+    plankaClient.patch<unknown>(`/api/comments/${commentId}`, validated)
   );
 
   const parsed = CommentResponse.parse(response);
@@ -50,7 +52,10 @@ export async function updateComment(
  * Delete a comment.
  */
 export async function deleteComment(commentId: string): Promise<void> {
-  await plankaClient.delete(`/api/comments/${commentId}`);
+  assertSafeId("commentId", commentId);
+  await withContext("deleting comment", "Comment", commentId, () =>
+    plankaClient.delete(`/api/comments/${commentId}`)
+  );
 }
 
 /**
@@ -59,8 +64,9 @@ export async function deleteComment(commentId: string): Promise<void> {
  * includes comments in the card details response.
  */
 export async function getCommentsForCard(cardId: string): Promise<Comment[]> {
-  const response = await plankaClient.get<unknown>(
-    `/api/cards/${cardId}/comments`
+  assertSafeId("cardId", cardId);
+  const response = await withContext("reading comments", "Card", cardId, () =>
+    plankaClient.get<unknown>(`/api/cards/${cardId}/comments`)
   );
   const parsed = CommentsResponse.parse(response);
   return parsed.items.sort(

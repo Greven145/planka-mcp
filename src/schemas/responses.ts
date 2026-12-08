@@ -20,13 +20,13 @@ import {
 export const SingleItemResponse = <T extends z.ZodTypeAny>(itemSchema: T) =>
   z.object({
     item: itemSchema,
-    included: z.record(z.any()).optional(),
+    included: z.record(z.string(), z.any()).optional(),
   });
 
 export const MultiItemResponse = <T extends z.ZodTypeAny>(itemSchema: T) =>
   z.object({
     items: z.array(itemSchema),
-    included: z.record(z.any()).optional(),
+    included: z.record(z.string(), z.any()).optional(),
   });
 
 // Specific response types
