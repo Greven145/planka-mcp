@@ -15,8 +15,38 @@ describe("withContext", () => {
       })
     ).rejects.toMatchObject({
       name: "PlankaNotFoundError",
-      message: "Board not found or not accessible: 123 (deleting board)",
+      message:
+        'Board not found or not accessible: 123 (deleting board) — Planka said: "Board not found"',
     });
+  });
+
+  it("appends Planka's own message to the 404 rewrite when present", async () => {
+    await expect(
+      withContext("moving card", "Card", "5", async () => {
+        throw createPlankaError(404, { message: "List not found" }, "PATCH /api/cards/5");
+      })
+    ).rejects.toMatchObject({
+      name: "PlankaNotFoundError",
+      message: 'Card not found or not accessible: 5 (moving card) — Planka said: "List not found"',
+    });
+  });
+
+  it("omits the Planka-said suffix for a body without a message or an unknown one", async () => {
+    for (const body of [null, {}, { message: "Unknown error" }]) {
+      await expect(
+        withContext("moving card", "Card", "5", async () => {
+          throw createPlankaError(404, body, "PATCH /api/cards/5");
+        })
+      ).rejects.toMatchObject({
+        message: "Card not found or not accessible: 5 (moving card)",
+      });
+    }
+  });
+
+  it("keeps serverMessage on the error created from a 404 body", () => {
+    const error = createPlankaError(404, { message: "List not found" }, "PATCH /api/cards/5");
+    expect(error).toBeInstanceOf(PlankaNotFoundError);
+    expect((error as PlankaNotFoundError).serverMessage).toBe("List not found");
   });
 
   it("rewrites 403 the same way, keeping PlankaPermissionError", async () => {
