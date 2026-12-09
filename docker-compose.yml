@@ -16,12 +16,12 @@ services:
     restart: unless-stopped
     ports:
       - "${MCP_BIND_IP:-127.0.0.1}:3002:3000"
-    environment:
-      PLANKA_BASE_URL: ${PLANKA_BASE_URL:?set in .env}
-      PLANKA_AGENT_EMAIL: ${PLANKA_AGENT_EMAIL:?set in .env}
-      PLANKA_AGENT_PASSWORD: ${PLANKA_AGENT_PASSWORD:?set in .env}
-      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?set in .env}
-      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:?set in .env}
+    # env_file, not ${VAR} interpolation: exported shell variables (e.g. a
+    # TRUENAS_API_KEY / PLANKA_AGENT_PASSWORD used by local MCP clients) would
+    # otherwise silently override .env.
+    env_file:
+      - path: .env
+        required: true
     read_only: true
     cap_drop:
       - ALL
